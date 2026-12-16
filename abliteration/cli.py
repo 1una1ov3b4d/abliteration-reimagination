@@ -539,8 +539,7 @@ def main():
                 app.console.print("Text hidden. Use --reveal only after an off-camera review.")
         else:
             steps_to_run = [n for n in range(1, 13) if not (n == 11 and not args.with_export)]
-            with tqdm(total=len(steps_to_run), desc="Abliteration workflow", unit="step", 
-                     disable=(args.command == "present")) as pbar:
+            with tqdm(total=len(steps_to_run), desc="Abliteration workflow", unit="step") as pbar:
                 for n in steps_to_run:
                     if args.command == "present":
                         answer = input(f"\nENTER: {n:02} {TITLES[n - 1]} | q: quit > ")
