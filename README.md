@@ -21,7 +21,7 @@ Press Enter to run each step. Press `q` to stop. On a first run this performs th
 ## Requirements
 
 - Python 3.11 or 3.12 (uv can install it), internet for the first download, and several GB of free disk space. Allow 12 GB for model copies, exports, and caches.
-- Apple Silicon with MPS, an NVIDIA CUDA device, or CPU. The production run was tested on Apple Silicon. The fork also has a verified [Parrot CPU run](LINUX_SETUP.md). NVIDIA CUDA execution on that setup remains unverified.
+- Apple Silicon with MPS, an NVIDIA CUDA device, or CPU. The production run was tested on Apple Silicon. The fork also documents verified [Parrot CPU and CUDA runs on an RTX 4050 laptop](LINUX_SETUP.md).
 - This is a small-model demonstration. The default run assigns all 520 harmful-source prompts: 312 training candidates, 104 validation, and 104 test. It uses a deterministic matched sample of 520 harmless prompts. Only training candidates are filtered by baseline behavior.
 - The model downloads from the pinned Hugging Face revision in `config.json`. Both complete dataset snapshots are committed in `datasets/` and checksum-verified before use. No API key, hosted inference service, or paid model call is required.
 
