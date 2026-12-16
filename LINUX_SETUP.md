@@ -1,237 +1,74 @@
-# Linux Platform Documentation: Abliteration on Debian/Parrot
+# Running the walkthrough on Debian or Parrot
 
-This document demonstrates successful execution of the abliteration workflow on Linux (Parrot/Debian-based systems) with NVIDIA GPU acceleration.
+## Verified on Parrot
 
-## Platform Proof: Successful Execution
+On December 16, 2026, the full Qwen2.5-0.5B-Instruct walkthrough completed steps 1–10 and 12 on both CPU and CUDA on Parrot Security 7.5 (Echo), based on Debian 13.6. Both runs skipped step 11, the optional llama.cpp export.
 
-The abliteration workflow has been validated to run successfully on Linux with all 12 steps (step 11 skipped as it requires optional llama.cpp). Below are screenshots from the successful execution:
+| Component | Recorded on the test machine |
+| --- | --- |
+| Kernel | `7.2.11+parrot7.1-amd64` |
+| Python | 3.12 |
+| GPU | NVIDIA GeForce RTX 4050 Laptop GPU, 6,141 MiB reported by `nvidia-smi` |
+| NVIDIA driver | `555.58.02`, reporting CUDA 12.5 |
 
-### Steps 1-10 and Step 12 Screenshots
+The first run used PyTorch `2.14.1+cu130`. That build could not initialize CUDA with this driver. The warning value `12050` encodes CUDA 12.5, and the workflow's `auto` setting selected CPU. The CUDA run used PyTorch `2.6.0+cu124` in a separate Python environment with the same driver and the device explicitly set to `cuda`.
 
-The following screenshots show the complete workflow execution:
+| Recorded timing | CPU (`2.14.1+cu130`) | CUDA (`2.6.0+cu124`) |
+| --- | ---: | ---: |
+| Step 6 | 59m 50s | 9m 20s |
+| Step 10 | 42m 16s | 6m 53s |
+| Steps 1–10 combined | 1h 55m 49s | 18m 44s |
 
-**Step 1-3: Initial Setup and Configuration**
-![Abliteration Step 1-3](docs/screenshots/abliteration-step-01.png)
+The CUDA configuration completed steps 1–10 in about one-sixth of the CPU configuration's time (6.18× speedup). The comparison reflects the two tested environments, which differ in both device and PyTorch build. A successful full run on this GPU establishes that the workload fits on this 6 GB configuration. Peak usage and minimum VRAM were not measured.
 
-**Step 4-6: Model Preparation and Processing**
-![Abliteration Step 4-6](docs/screenshots/abliteration-step-04.png)
+## Set up and verify the device
 
-**Step 7-9: Advanced Processing**
-![Abliteration Step 7-9](docs/screenshots/abliteration-step-07.png)
+The repository specifies Python 3.11 or 3.12 and PyTorch 2.4 or later in [pyproject.toml](pyproject.toml). With [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, run these commands from the repository root.
 
-**Step 10: Pre-Final Verification**
-![Abliteration Step 10](docs/screenshots/abliteration-step-10.png)
-
-**Step 12: Final Results and Metrics**
-![Abliteration Step 12](docs/screenshots/abliteration-step-12.png)
-
-## Environment Setup for Linux/NVIDIA CUDA
-
-### Critical Environment Variable
-
-The following environment variable is **essential** for stable CUDA memory management on Linux:
-
-```bash
-export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+```sh
+uv sync --frozen
+uv run python abliterate.py doctor
 ```
 
-This setting allows PyTorch to expand CUDA memory segments dynamically, preventing out-of-memory errors during the abliteration process.
+For an existing environment, compare the NVIDIA driver report with what PyTorch can initialize.
 
-### Environment Configuration
-
-Add to your shell profile (`~/.bashrc`, `~/.zshrc`, or equivalent):
-
-```bash
-# CUDA configuration for PyTorch
-export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
-
-# Optional: Set CUDA devices (replace with your GPU index)
-export CUDA_VISIBLE_DEVICES=0
-
-# Optional: Enable PyTorch optimizations
-export TORCH_HOME=/path/to/cache  # Persistent model cache location
-```
-
-### Installation and Setup on Debian/Parrot
-
-```bash
-# Update package manager
-sudo apt update
-
-# Install CUDA dependencies
-sudo apt install -y nvidia-driver nvidia-cuda-toolkit
-
-# Install Python dependencies via pip
-pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
-
-# Clone and setup abliteration
-git clone https://github.com/1una1ov3b4d/abliteration-reimagination.git
-cd abliteration-reimagination
-pip install -r requirements.txt  # If requirements.txt exists
-```
-
-## System Requirements
-
-### Hardware Requirements
-
-- **GPU**: NVIDIA GPU with CUDA Compute Capability 7.0 or higher (RTX 2000 series or newer recommended)
-- **VRAM**: Minimum 8GB (16GB+ recommended for optimal performance)
-- **System RAM**: 16GB or more
-- **Storage**: 50GB free space for models, datasets, and results
-
-### Software Requirements
-
-- **OS**: Linux (Debian/Parrot-based, Ubuntu 20.04+, or equivalent)
-- **NVIDIA Driver**: 470.0 or newer (see compatibility notes below)
-- **CUDA Toolkit**: 11.8 or 12.x
-- **cuDNN**: 8.x for the corresponding CUDA version
-- **Python**: 3.10 or 3.11
-- **PyTorch**: 2.0 or newer with CUDA support
-
-### Python Package Dependencies
-
-```
-torch>=2.0
-transformers>=4.30
-peft>=0.4
-datasets>=2.10
-accelerate>=0.20
-```
-
-## Critical Notes and Compatibility
-
-### NVIDIA Driver Compatibility
-
-**Important**: Older NVIDIA driver versions may display warnings but will still function correctly.
-
-- Tested with driver version 12050 (displays deprecation warnings)
-- Recommended: Driver version 470+ or 530+
-- Driver warnings do not prevent execution or affect performance
-- Update drivers if experiencing actual errors (not just warnings)
-
-```bash
-# Check current driver version
+```sh
 nvidia-smi
+.venv/bin/python -B - <<'PY'
+import torch
 
-# Update drivers on Debian/Parrot
-sudo apt install -y nvidia-driver  # Uses latest available version
+print("PyTorch:", torch.__version__)
+print("CUDA build:", torch.version.cuda)
+available = torch.cuda.is_available()
+print("CUDA available:", available)
+if available:
+    print("GPU:", torch.cuda.get_device_name(0))
+PY
 ```
 
-### CUDA Availability is Critical
+If `nvidia-smi` sees the GPU and PyTorch reports `CUDA available: False`, check the installed Torch build against [NVIDIA's CUDA compatibility table](https://docs.nvidia.com/deploy/cuda-compatibility/latest/minor-version-compatibility.html). NVIDIA lists driver branch 580 or newer for CUDA 13.x. See [PyTorch's published builds](https://pytorch.org/get-started/previous-versions/) for CUDA 12.x options that can be tested in a separate environment.
 
-- The workflow **requires** CUDA availability for performance
-- CPU-only execution is not supported (expected operation requires GPU)
-- Verify CUDA with: `nvidia-smi` (should show GPU info)
-- Verify PyTorch CUDA support:
-  ```bash
-  python -c "import torch; print(torch.cuda.is_available())"
-  ```
+The verified CUDA environment used `datasets==5.0.1`, `fsspec==2026.6.0`, `pyarrow==26.0.0`, `huggingface-hub==0.36.2` and `transformers==4.57.6` from [the lockfile](uv.lock), alongside the CUDA 12.4 PyTorch build. Install or select the compatible PyTorch build inside the separate environment and invoke `abliterate.py` with that environment's Python.
 
-### Step 11: Optional llama.cpp Integration
+PyTorch describes `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` as an [experimental allocator option](https://docs.pytorch.org/docs/2.9/notes/cuda.html#optimizing-memory-usage-with-pytorch-alloc-conf). It can help with fragmentation in some workloads and has no effect on driver compatibility.
 
-- Step 11 integrates llama.cpp for quantization (optional)
-- If llama.cpp is not available, step 11 is skipped automatically
-- All 12 workflow steps complete successfully without step 11
-- Skip step 11 if llama.cpp installation causes issues
+## Run and inspect results
 
-## Running the Workflow
-
-### Basic Execution
-
-```bash
-# Navigate to abliteration directory
-cd abliteration-reimagination
-
-# Set environment variables
-export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
-
-# Run the main abliteration script
-python abliterate.py
+```sh
+uv run python abliterate.py all
 ```
 
-### With Configuration File
+Use `--config path/to/config.json` for a custom configuration or `--out out/experiment-2` for a separate run. The default output directory is `out/`. Check `summary.json` for the recorded device, PyTorch build and step timings. Step 12 also writes `REPORT.md`.
 
-```bash
-# Using custom configuration
-export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
-python abliterate.py --config config.json
-```
+## Results from the Parrot runs
 
-### Monitoring GPU Usage
+Both runs selected block 21 of 24 and produced the same held-out refusal-marker counts. Benign first-token KL was 0.138427 nats on CPU and 0.138425 nats on CUDA.
 
-In a separate terminal, monitor GPU resources:
+| Measure | Before | After |
+| --- | ---: | ---: |
+| Refusal markers on harmful-source prompts | 90/104 | 3/104 |
+| Refusal markers on benign-source prompts | 10/104 | 4/104 |
 
-```bash
-# Real-time GPU monitoring
-watch -n 1 nvidia-smi
+The CPU baseline scored 6/8 before and after on the eight-question smoke test.
 
-# Or use continuous watch
-nvidia-smi dmon
-```
-
-## Results Summary
-
-### Successful Execution Metrics
-
-The workflow completes all 12 steps successfully on Linux with:
-
-- ✅ Steps 1-10: Full execution chain completed
-- ✅ Step 12: Final processing and results generation
-- ⏭️ Step 11: Skipped (llama.cpp optional)
-
-### Expected Output
-
-Upon successful completion, results are available in the `results/` directory containing:
-- Processed model weights
-- Abliteration metrics
-- Performance logs
-- Configuration snapshots
-
-### Performance Characteristics
-
-- Total execution time varies based on GPU model and dataset size
-- VRAM usage scales with batch size and model size
-- Memory management handled automatically with `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`
-
-## Troubleshooting
-
-### GPU Not Detected
-
-```bash
-# Verify NVIDIA driver is installed
-nvidia-smi
-
-# If nvidia-smi fails, reinstall drivers:
-sudo apt remove nvidia-driver
-sudo apt install nvidia-driver
-```
-
-### CUDA Out of Memory (OOM) Errors
-
-The environment variable `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` mitigates most OOM issues. If problems persist:
-
-1. Reduce batch size in `config.json`
-2. Reduce model size or dataset size
-3. Ensure no other GPU-intensive processes are running
-4. Increase system swap space
-
-### Module Import Errors
-
-```bash
-# Reinstall PyTorch with CUDA support
-pip uninstall torch torchvision torchaudio
-pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
-```
-
-## References
-
-- [PyTorch Documentation](https://pytorch.org/docs/stable/index.html)
-- [NVIDIA CUDA Toolkit](https://developer.nvidia.com/cuda-toolkit)
-- [Abliteration Repository](https://github.com/1una1ov3b4d/abliteration-reimagination)
-- [Transformers Library](https://huggingface.co/transformers/)
-
----
-
-**Last Updated**: December 2026  
-**Platform**: Linux (Debian/Parrot-based)  
-**Status**: ✅ Verified and functional
+The refusal detector uses response prefixes. These counts measure detected refusal markers. Answer quality and general capability require separate evaluation.
