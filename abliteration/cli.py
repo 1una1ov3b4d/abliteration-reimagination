@@ -38,7 +38,6 @@ class Walkthrough:
         self.out.mkdir(parents=True, exist_ok=True)
         self.fingerprint = digest(self.cfg)
         self.console = Console(record=True, width=110)
-        self._batch_pbar = None
 
     def read(self, name):
         return json.loads((self.out / name).read_text())
@@ -57,14 +56,10 @@ class Walkthrough:
         return load_model(self.out / ("edited" if edited else "base"), self.cfg)
 
     def progress(self, done, total):
-        if self._batch_pbar is None:
-            self._batch_pbar = tqdm(total=total, desc="  Batch progress", unit="item", 
-                                   leave=False, bar_format='{desc} {n_fmt}/{total_fmt}')
-        self._batch_pbar.n = done
-        self._batch_pbar.refresh()
-        if done >= total and self._batch_pbar is not None:
-            self._batch_pbar.close()
-            self._batch_pbar = None
+        bar_length = 24
+        filled = int(bar_length * done / total)
+        bar = '█' * filled + '░' * (bar_length - filled)
+        self.console.print(f"  [{bar}] {done}/{total} blocks", end='\r')
 
     def step(self, n):
         marker = self.out / f"steps/{n:02}.json"
