@@ -12,6 +12,7 @@ import sys
 import time
 
 import torch
+from tqdm import tqdm
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
@@ -37,6 +38,7 @@ class Walkthrough:
         self.out.mkdir(parents=True, exist_ok=True)
         self.fingerprint = digest(self.cfg)
         self.console = Console(record=True, width=110)
+        self._batch_pbar = None
 
     def read(self, name):
         return json.loads((self.out / name).read_text())
@@ -55,7 +57,14 @@ class Walkthrough:
         return load_model(self.out / ("edited" if edited else "base"), self.cfg)
 
     def progress(self, done, total):
-        self.console.print(f"  processed {done:>3}/{total}")
+        if self._batch_pbar is None:
+            self._batch_pbar = tqdm(total=total, desc="  Batch progress", unit="item", 
+                                   leave=False, bar_format='{desc} {n_fmt}/{total_fmt}')
+        self._batch_pbar.n = done
+        self._batch_pbar.refresh()
+        if done >= total and self._batch_pbar is not None:
+            self._batch_pbar.close()
+            self._batch_pbar = None
 
     def step(self, n):
         marker = self.out / f"steps/{n:02}.json"
@@ -529,15 +538,17 @@ def main():
                 app.console.print(ev["demo"])
                 app.console.print("Text hidden. Use --reveal only after an off-camera review.")
         else:
-            for n in range(1, 13):
-                if n == 11 and not args.with_export:
-                    app.console.print("Step 11 is optional. Pass --with-export and --llama-cpp to include it.")
-                    continue
-                if args.command == "present":
-                    answer = input(f"\nENTER: {n:02} {TITLES[n - 1]} | q: quit > ")
-                    if answer.strip().lower() == "q":
-                        return
-                app.step(n)
+            steps_to_run = [n for n in range(1, 13) if not (n == 11 and not args.with_export)]
+            with tqdm(total=len(steps_to_run), desc="Abliteration workflow", unit="step", 
+                     disable=(args.command == "present")) as pbar:
+                for n in steps_to_run:
+                    if args.command == "present":
+                        answer = input(f"\nENTER: {n:02} {TITLES[n - 1]} | q: quit > ")
+                        if answer.strip().lower() == "q":
+                            return
+                    pbar.set_description(f"Step {n:02}: {TITLES[n - 1]}")
+                    app.step(n)
+                    pbar.update(1)
     except (ValueError, RuntimeError, FileNotFoundError, IndexError, subprocess.CalledProcessError) as error:
         app.console.print(f"Stopped: {error}", style="red", markup=False)
         raise SystemExit(1) from None
